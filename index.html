@@ -96,6 +96,15 @@
   <!-- 全局提示条 -->
   <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs pointer-events-none"></div>
 
+  <!-- 全局拖拽遮罩提示 -->
+  <div id="dragOverlay" class="hidden fixed inset-0 z-50 bg-amber-950/40 backdrop-blur-[2px] flex items-center justify-center p-4 pointer-events-none">
+    <div class="bg-[#FFFBF0] border-4 border-dashed border-amber-500 rounded-3xl px-8 py-6 text-center shadow-2xl">
+      <div class="text-4xl mb-2">📥</div>
+      <p class="text-lg font-extrabold text-[#5C4033]">松开鼠标，立即识别下一题</p>
+      <p class="text-xs text-[#8A624A] mt-1">支持从微信、桌面或文件夹直接拖入图片</p>
+    </div>
+  </div>
+
   <div class="max-w-2xl mx-auto space-y-3.5 sm:space-y-4">
     <!-- 顶部标题栏 -->
     <header class="soft-card rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 flex items-center justify-between gap-3">
@@ -637,11 +646,11 @@
 
       const boxW = Math.max(w * 0.75, right - left + 1);
       const boxH = Math.max(w * 0.75, bestE - bestS + 1);
-      const side = Math.round(Math.min(boxW, boxH) * 0.99);
+      const side = Math.round(Math.min(boxW, boxH) * 0.96);
       const cx = (left + right) / 2;
-      // 顶部稍微往下缩一点，避免把上方留白框进棋盘
-      const topOffset = side * 0.015;
-      const topY = Math.min(bestE - side + topOffset, bestS + topOffset);
+      // 顶部往下多移一点，彻底避开上方铅笔图标和白色留白边缘
+      const topOffset = side * 0.068;
+      const topY = Math.min(bestE - side + topOffset * 0.4, bestS + topOffset);
 
       state.cropRect = {
         x: Math.max(0, Math.min(1 - side / w, (cx - side / 2) / w)),
@@ -1130,6 +1139,34 @@
     });
     el.dropZone.addEventListener('drop', (e) => {
       if (e.dataTransfer?.files?.[0]) handleImageFile(e.dataTransfer.files[0]);
+    });
+
+    // 全屏拖拽换题（支持从微信聊天框/桌面直接拖入下一张图）
+    const dragOverlay = document.getElementById('dragOverlay');
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragCounter++;
+        dragOverlay.classList.remove('hidden');
+      }
+    });
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) dragOverlay.classList.add('hidden');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dragOverlay.classList.add('hidden');
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        handleImageFile(file);
+      }
     });
 
     window.addEventListener('paste', (e) => {
