@@ -5,15 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Hamdoku / Queens 仓鼠解谜神器</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: radial-gradient(circle at top left, #FFF7E0 0%, #FDEFC8 48%, #FAF0DA 100%);
+      background-color: #FDF3DF;
       color: #5C4033;
-      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
     }
     .soft-card {
       background: rgba(255, 252, 245, 0.94);
@@ -112,7 +108,7 @@
             Hamdoku 解谜神器
           </h1>
           <p class="text-[11px] sm:text-xs text-[#8A624A] truncate">
-            上传或粘贴截图，全自动识别棋盘并一键求解
+            上传或粘贴截图，双引擎精准配色并一键求解
           </p>
         </div>
       </div>
@@ -134,7 +130,7 @@
         <input id="imageInput" type="file" accept="image/*" class="hidden" />
         <div class="text-3xl mb-1.5">🖼️</div>
         <p class="text-sm font-bold text-[#6B4423]">点击上传截图 / 拖拽或 Ctrl+V 粘贴</p>
-        <p class="text-xs text-[#9C765C] mt-1">自动框选正方形棋盘 · 安全内圈严格取色 · 自动检测预置仓鼠</p>
+        <p class="text-xs text-[#9C765C] mt-1">k-means++ 精确 N 色聚类 · 安全内圈取色 · 自动检测预置仓鼠</p>
       </label>
 
       <div id="cropWrapper" class="hidden space-y-3">
@@ -370,7 +366,6 @@
       wrap.className = 'grid gap-[3px] sm:gap-[4px] items-center';
       wrap.style.gridTemplateColumns = `20px repeat(${n}, minmax(0, 1fr))`;
 
-      // 顶部列号
       wrap.appendChild(document.createElement('div'));
       for (let c = 0; c < n; c++) {
         const lbl = document.createElement('div');
@@ -379,7 +374,6 @@
         wrap.appendChild(lbl);
       }
 
-      // 行与格子
       for (let r = 0; r < n; r++) {
         const rLbl = document.createElement('div');
         rLbl.className = 'text-center text-[10px] sm:text-xs font-bold text-[#9C765C]';
@@ -474,14 +468,12 @@
       const rw = state.cropRect.w * cw;
       const rh = state.cropRect.h * ch;
 
-      // 遮罩
       ctx.fillStyle = 'rgba(40, 24, 12, 0.42)';
       ctx.fillRect(0, 0, cw, ry);
       ctx.fillRect(0, ry + rh, cw, ch - (ry + rh));
       ctx.fillRect(0, ry, rx, rh);
       ctx.fillRect(rx + rw, ry, cw - (rx + rw), rh);
 
-      // 网格辅助线
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.lineWidth = 1;
       for (let i = 1; i < state.N; i++) {
@@ -491,12 +483,10 @@
         ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx + rw, y); ctx.stroke();
       }
 
-      // 金色外框
       ctx.strokeStyle = '#F59E0B';
       ctx.lineWidth = 2.5;
       ctx.strokeRect(rx, ry, rw, rh);
 
-      // 四角手柄
       const hs = 9;
       ctx.fillStyle = '#F59E0B';
       [[rx, ry], [rx + rw, ry], [rx, ry + rh], [rx + rw, ry + rh]].forEach(([hx, hy]) => {
@@ -591,88 +581,77 @@
       ctx.drawImage(img, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h).data;
 
-      // 寻找棋盘的白色圆角底板行（每行大量近白像素或高彩格像素）
-      const yStart = Math.floor(h * 0.22);
-      const yEnd = Math.floor(h * 0.82);
-      const rowScore = new Float32Array(h);
+      const yStart = Math.floor(h * 0.24);
+      const yEnd = Math.floor(h * 0.78);
+      const rowSatRatio = new Float32Array(h);
 
       for (let y = yStart; y < yEnd; y++) {
-        let boardPixels = 0;
-        for (let x = Math.floor(w * 0.03); x < Math.floor(w * 0.97); x++) {
+        let satPixels = 0;
+        let minX = w, maxX = 0;
+        for (let x = Math.floor(w * 0.02); x < Math.floor(w * 0.98); x++) {
           const i = (y * w + x) * 4;
-          const r = data[i], g = data[i + 1], b = data[i + 2];
-          const max = Math.max(r, g, b), min = Math.min(r, g, b);
-          const sat = max - min;
-          const isWhite = r > 246 && g > 246 && b > 246;
-          if (sat > 38 || isWhite) boardPixels++;
+          const sat = Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]);
+          if (sat > 35) {
+            satPixels++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+          }
         }
-        rowScore[y] = boardPixels / (w * 0.94);
+        const span = maxX - minX;
+        rowSatRatio[y] = (span >= w * 0.72 && satPixels / Math.max(1, span) > 0.58) ? 1 : 0;
       }
 
-      // 找最长连续高分行（棋盘主体）
-      let bestLen = 0, bestS = yStart, bestE = Math.floor(h * 0.72);
-      let curS = -1;
+      let bestLen = 0, bestS = yStart, bestE = Math.floor(h * 0.70);
+      let curS = -1, gapCount = 0;
       for (let y = yStart; y < yEnd; y++) {
-        if (rowScore[y] > 0.72) {
+        if (rowSatRatio[y] === 1) {
           if (curS === -1) curS = y;
+          gapCount = 0;
         } else if (curS !== -1) {
-          if (y - curS > bestLen) { bestLen = y - curS; bestS = curS; bestE = y - 1; }
-          curS = -1;
+          gapCount++;
+          if (gapCount > 5) {
+            const endY = y - gapCount;
+            if (endY - curS > bestLen) { bestLen = endY - curS; bestS = curS; bestE = endY; }
+            curS = -1;
+          }
         }
       }
-      if (curS !== -1 && yEnd - curS > bestLen) { bestS = curS; bestE = yEnd - 1; }
+      if (curS !== -1) {
+        const endY = yEnd - 1 - gapCount;
+        if (endY - curS > bestLen) { bestS = curS; bestE = endY; }
+      }
 
-      // 在该垂直范围内找左右边界
-      let left = Math.floor(w * 0.03), right = Math.floor(w * 0.97);
-      const colScore = new Float32Array(w);
+      let left = Math.floor(w * 0.04), right = Math.floor(w * 0.96);
+      const colSat = new Float32Array(w);
+      const spanH = Math.max(1, bestE - bestS + 1);
       for (let x = 0; x < w; x++) {
         let cnt = 0;
         for (let y = bestS; y <= bestE; y++) {
           const i = (y * w + x) * 4;
-          const r = data[i], g = data[i + 1], b = data[i + 2];
-          const sat = Math.max(r, g, b) - Math.min(r, g, b);
-          if (sat > 38) cnt++;
+          if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 35) cnt++;
         }
-        colScore[x] = cnt / Math.max(1, bestE - bestS + 1);
+        colSat[x] = cnt / spanH;
       }
-      for (let x = 0; x < w; x++) { if (colScore[x] > 0.55) { left = x; break; } }
-      for (let x = w - 1; x >= 0; x--) { if (colScore[x] > 0.55) { right = x; break; } }
+      for (let x = 0; x < w; x++) { if (colSat[x] > 0.55) { left = x; break; } }
+      for (let x = w - 1; x >= 0; x--) { if (colSat[x] > 0.55) { right = x; break; } }
 
-      // 微调上下边界使其剔除白边外框，贴紧色块
-      let top = bestS, bottom = bestE;
-      for (let y = bestS; y <= bestE; y++) {
-        let satCnt = 0;
-        for (let x = left; x <= right; x++) {
-          const i = (y * w + x) * 4;
-          if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 30) satCnt++;
-        }
-        if (satCnt / Math.max(1, right - left + 1) > 0.55) { top = y; break; }
-      }
-      for (let y = bestE; y >= bestS; y--) {
-        let satCnt = 0;
-        for (let x = left; x <= right; x++) {
-          const i = (y * w + x) * 4;
-          if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 30) satCnt++;
-        }
-        if (satCnt / Math.max(1, right - left + 1) > 0.55) { bottom = y; break; }
-      }
-
-      // 强制对齐为正方形中心（Hamdoku 棋盘总是正方形）
-      const boxW = Math.max(40, right - left + 1);
-      const boxH = Math.max(40, bottom - top + 1);
-      const side = Math.min(boxW, boxH);
+      const boxW = Math.max(w * 0.75, right - left + 1);
+      const boxH = Math.max(w * 0.75, bestE - bestS + 1);
+      const side = Math.round(Math.min(boxW, boxH) * 0.99);
       const cx = (left + right) / 2;
-      const cy = (top + bottom) / 2;
+      // 顶部稍微往下缩一点，避免把上方留白框进棋盘
+      const topOffset = side * 0.015;
+      const topY = Math.min(bestE - side + topOffset, bestS + topOffset);
 
       state.cropRect = {
-        x: Math.max(0, (cx - side / 2) / w),
-        y: Math.max(0, (cy - side / 2) / h),
+        x: Math.max(0, Math.min(1 - side / w, (cx - side / 2) / w)),
+        y: Math.max(0, Math.min(1 - side / h, topY / h)),
         w: Math.min(1, side / w),
         h: Math.min(1, side / h)
       };
     }
 
-    // --- 核心 2：根据白色网格缝隙波峰推算 N×N ---
+    // --- 核心 2：根据内部白缝波峰数推算 N×N ---
     function autoDetectGridSize() {
       const img = state.uploadedImage;
       if (!img) return state.N;
@@ -681,51 +660,67 @@
       const rw = img.width * state.cropRect.w;
       const rh = img.height * state.cropRect.h;
 
-      const size = 360;
+      const size = 400;
       const off = document.createElement('canvas');
       off.width = size; off.height = size;
       const ctx = off.getContext('2d');
       ctx.drawImage(img, rx, ry, rw, rh, 0, 0, size, size);
       const data = ctx.getImageData(0, 0, size, size).data;
 
-      // 计算每列与每行的白缝占比
       const whiteX = new Float32Array(size);
       const whiteY = new Float32Array(size);
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
           const i = (y * size + x) * 4;
-          if (data[i] > 238 && data[i + 1] > 236 && data[i + 2] > 232) {
-            whiteX[x]++; whiteY[y]++;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          if (maxC > 228 && (maxC - minC) < 28) {
+            whiteX[x]++;
+            whiteY[y]++;
           }
         }
       }
 
-      const countGaps = (arr) => {
-        let inGap = false, gaps = 0;
-        const thr = size * 0.55;
-        for (let i = Math.floor(size * 0.04); i < Math.floor(size * 0.96); i++) {
+      const estimateNFromProfile = (arr) => {
+        const peaks = [];
+        const thr = size * 0.35;
+        let inPeak = false, sumPos = 0, cnt = 0;
+        for (let i = Math.floor(size * 0.06); i < Math.floor(size * 0.94); i++) {
           if (arr[i] > thr) {
-            if (!inGap) { gaps++; inGap = true; }
-          } else {
-            inGap = false;
+            inPeak = true; sumPos += i; cnt++;
+          } else if (inPeak) {
+            const center = sumPos / cnt;
+            if (!peaks.length || center - peaks[peaks.length - 1] >= size / 14) {
+              peaks.push(center);
+            }
+            inPeak = false; sumPos = 0; cnt = 0;
           }
         }
-        return gaps + 1;
+        if (peaks.length >= 5 && peaks.length <= 11) return peaks.length + 1;
+        if (peaks.length < 4) return null;
+        const diffs = [];
+        for (let i = 1; i < peaks.length; i++) {
+          const d = peaks[i] - peaks[i - 1];
+          if (d >= size / 13.5 && d <= size / 5.2) diffs.push(d);
+        }
+        if (!diffs.length) return null;
+        return Math.round(size / median(diffs));
       };
 
-      const estX = countGaps(whiteX);
-      const estY = countGaps(whiteY);
-      const candidates = [estX, estY].filter((v) => v >= 6 && v <= 12);
-      if (candidates.length === 2 && candidates[0] === candidates[1]) return candidates[0];
-      if (candidates.length) return Math.round(candidates.reduce((a, b) => a + b, 0) / candidates.length);
+      const nx = estimateNFromProfile(whiteX);
+      const ny = estimateNFromProfile(whiteY);
+      const valid = [nx, ny].filter((v) => v && v >= 6 && v <= 12);
+      if (valid.length === 2 && valid[0] === valid[1]) return valid[0];
+      if (valid.length) return Math.min(...valid);
       return 10;
     }
 
-    // --- 核心 3：严格检测预置仓鼠（防误检） ---
-    function detectHamsterInCell(ctx, x0, y0, cw, ch, bgRgb, sensitivity) {
-      const data = ctx.getImageData(Math.floor(x0), Math.floor(y0), Math.max(4, Math.floor(cw)), Math.max(4, Math.floor(ch))).data;
+    // --- 核心 3：严格检测预置仓鼠 ---
+    function detectHamsterInCell(ctx, x0, y0, cw, ch, sensitivity) {
       const w = Math.max(4, Math.floor(cw));
       const h = Math.max(4, Math.floor(ch));
+      const data = ctx.getImageData(Math.floor(x0), Math.floor(y0), w, h).data;
       let brownOutline = 0, warmFace = 0, total = 0;
 
       for (let y = Math.floor(h * 0.22); y < Math.floor(h * 0.80); y++) {
@@ -733,25 +728,18 @@
           const i = (y * w + x) * 4;
           const r = data[i], g = data[i + 1], b = data[i + 2];
           total++;
-          // 深棕色描边
           if (r < 145 && g < 110 && b < 95 && r >= g && g >= b - 10) brownOutline++;
-          // 暖肉色脸颊
           if (r > 215 && g > 175 && g < 225 && b > 140 && b < 205 && r - b > 32) warmFace++;
         }
       }
       if (!total) return false;
-      const outlineRatio = brownOutline / total;
-      const faceRatio = warmFace / total;
-      // 灵敏度越高，阈值越低；默认严格 (65%) 绝不误锁空格
       const factor = (100 - sensitivity) / 35;
-      return outlineRatio > 0.035 * factor && faceRatio > 0.12 * factor;
+      return (brownOutline / total) > 0.035 * factor && (warmFace / total) > 0.12 * factor;
     }
 
-    // --- 核心 4：安全内圈纯色采样 + CIELAB 严格聚类 ---
-    function recognizeBoardColorsAndPins() {
+    // --- 核心 4：采样 + 双引擎聚类（k-means++ 与 贪心ΔE） ---
+    function extractBoardSamples() {
       const img = state.uploadedImage;
-      if (!img) { showToast('请先上传截图。', 'error'); return false; }
-
       const n = state.N;
       const rx = img.width * state.cropRect.x;
       const ry = img.height * state.cropRect.y;
@@ -766,10 +754,9 @@
 
       const cw = size / n;
       const ch = size / n;
-      const tol = parseInt(el.colorToleranceSlider.value, 10) || 8;
       const pinSens = parseInt(el.pinSensitivitySlider.value, 10) || 65;
 
-      // 安全内圈采样点：严格避开白缝 (0~0.18, 0.82~1.0) 与中心仓鼠 (0.35~0.65)
+      // 内圈安全采样点，避开四边白缝与中心仓鼠
       const safePoints = [
         [0.24, 0.24], [0.50, 0.21], [0.76, 0.24],
         [0.21, 0.50], [0.79, 0.50],
@@ -789,7 +776,6 @@
           for (const [px, py] of safePoints) {
             const p = ctx.getImageData(Math.floor(x0 + cw * px), Math.floor(y0 + ch * py), 1, 1).data;
             const lum = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
-            // 过滤掉接近纯白的网格缝隙反光像素
             if (lum < 240) {
               rs.push(p[0]); gs.push(p[1]); bs.push(p[2]);
             }
@@ -799,13 +785,73 @@
           const lab = rgbToLab(rgb[0], rgb[1], rgb[2]);
           samples.push({ r, c, rgb, lab });
 
-          if (detectHamsterInCell(ctx, x0, y0, cw, ch, rgb, pinSens)) {
+          if (detectHamsterInCell(ctx, x0, y0, cw, ch, pinSens)) {
             state.pinned.add(`${r},${c}`);
           }
         }
       }
+      return samples;
+    }
 
-      // 严格 ΔE 聚类
+    function applyClusters(clusters, samples) {
+      const n = state.N;
+      state.customColors = clusters.map((cl) => rgbToHex(cl.rgb[0], cl.rgb[1], cl.rgb[2]));
+      state.grid = Array.from({ length: n }, () => Array(n).fill(-1));
+      for (const s of samples) {
+        let bestIdx = 0, bestD = Infinity;
+        for (let i = 0; i < clusters.length; i++) {
+          const d = deltaE76(s.lab, clusters[i].lab);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        state.grid[s.r][s.c] = bestIdx;
+      }
+    }
+
+    function clusterKMeansPP(samples, k) {
+      if (!samples.length) return [];
+      const centers = [{ rgb: [...samples[0].rgb], lab: [...samples[0].lab] }];
+
+      // 确定性最远点初始化（保证 k 个代表色彼此色差最大）
+      while (centers.length < k) {
+        let farSample = samples[0], maxMinDist = -1;
+        for (const s of samples) {
+          let minD = Infinity;
+          for (const ct of centers) {
+            const d = deltaE76(s.lab, ct.lab);
+            if (d < minD) minD = d;
+          }
+          if (minD > maxMinDist) {
+            maxMinDist = minD;
+            farSample = s;
+          }
+        }
+        centers.push({ rgb: [...farSample.rgb], lab: [...farSample.lab] });
+      }
+
+      // 迭代 12 轮收敛
+      for (let iter = 0; iter < 12; iter++) {
+        const groups = Array.from({ length: k }, () => []);
+        for (const s of samples) {
+          let bestIdx = 0, bestD = Infinity;
+          for (let i = 0; i < k; i++) {
+            const d = deltaE76(s.lab, centers[i].lab);
+            if (d < bestD) { bestD = d; bestIdx = i; }
+          }
+          groups[bestIdx].push(s);
+        }
+        for (let i = 0; i < k; i++) {
+          if (!groups[i].length) continue;
+          const m = groups[i].length;
+          let sr = 0, sg = 0, sb = 0;
+          for (const s of groups[i]) { sr += s.rgb[0]; sg += s.rgb[1]; sb += s.rgb[2]; }
+          centers[i].rgb = [sr / m, sg / m, sb / m];
+          centers[i].lab = rgbToLab(centers[i].rgb[0], centers[i].rgb[1], centers[i].rgb[2]);
+        }
+      }
+      return centers;
+    }
+
+    function clusterGreedyTol(samples, k, tol) {
       const clusters = [];
       for (const s of samples) {
         let bestIdx = -1, bestD = Infinity;
@@ -828,8 +874,7 @@
         }
       }
 
-      // 若聚类数多于 N，按 ΔE 从小到大合并最接近的两簇
-      while (clusters.length > n) {
+      while (clusters.length > k) {
         let bi = 0, bj = 1, bd = Infinity;
         for (let i = 0; i < clusters.length; i++) {
           for (let j = i + 1; j < clusters.length; j++) {
@@ -848,14 +893,20 @@
         a.members.push(...b.members);
         clusters.splice(bj, 1);
       }
+      return clusters;
+    }
 
-      // 填充棋盘
-      state.customColors = clusters.map((cl) => rgbToHex(cl.rgb[0], cl.rgb[1], cl.rgb[2]));
-      state.grid = Array.from({ length: n }, () => Array(n).fill(-1));
-      clusters.forEach((cl, idx) => {
-        cl.members.forEach((s) => { state.grid[s.r][s.c] = idx; });
-      });
+    function recognizeBoardColorsAndPins(mode = 'kmeans', customTol = null) {
+      const img = state.uploadedImage;
+      if (!img) { showToast('请先上传截图。', 'error'); return false; }
 
+      const samples = extractBoardSamples();
+      const tol = customTol !== null ? customTol : (parseInt(el.colorToleranceSlider.value, 10) || 8);
+      const clusters = mode === 'kmeans'
+        ? clusterKMeansPP(samples, state.N)
+        : clusterGreedyTol(samples, state.N, tol);
+
+      applyClusters(clusters, samples);
       state.solutions = [];
       state.currentSolIdx = 0;
       renderBoard();
@@ -991,13 +1042,13 @@
       }
 
       const link = document.createElement('a');
-      link.download = `hamdoku_${n}x${n}.png`;
+      link.download = `hamdoku_solution_${n}x${n}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
-      showToast('已保存答案图片！', 'success');
+      showToast('已导出答案 PNG 图片！', 'success');
     }
 
-    // --- 全自动流程 ---
+    // --- 全自动流程（双引擎自动寻优） ---
     function runFullAuto() {
       if (!state.uploadedImage) return;
       autoDetectCropBounds();
@@ -1007,18 +1058,42 @@
       el.autoStatusBadge.textContent = `${detectedN}×${detectedN}`;
       drawCropCanvas();
 
-      if (recognizeBoardColorsAndPins()) {
+      // 优先使用 k-means++ 精确 N 色聚类
+      if (recognizeBoardColorsAndPins('kmeans')) {
         const res = solveHamdoku(5);
-        if (res.error) {
-          showToast(res.error, 'info');
-        } else {
+        if (!res.error) {
           state.solutions = res.solutions;
           state.currentSolIdx = 0;
           renderBoard();
           updateResultUI();
-          showToast(`全自动求解成功！${detectedN}×${detectedN}，共 ${res.solutions.length} 组解。`, 'success');
+          showToast(`k-means++ 求解成功！${detectedN}×${detectedN}，共 ${res.solutions.length} 组解。`, 'success');
+          return;
         }
       }
+
+      // 回退：按多种容差逐一尝试贪心 ΔE 聚类
+      const currentTol = parseInt(el.colorToleranceSlider.value, 10) || 8;
+      const tryTols = [currentTol, 6, 10, 14, 18, 4, 22].filter((v, i, a) => a.indexOf(v) === i);
+
+      for (const tol of tryTols) {
+        if (recognizeBoardColorsAndPins('greedy', tol)) {
+          const res = solveHamdoku(5);
+          if (!res.error) {
+            el.colorToleranceSlider.value = String(tol);
+            el.colorToleranceVal.textContent = `${tol <= 10 ? '精细' : tol >= 18 ? '宽松' : '适中'} (${tol})`;
+            state.solutions = res.solutions;
+            state.currentSolIdx = 0;
+            renderBoard();
+            updateResultUI();
+            showToast(`全自动求解成功！${detectedN}×${detectedN}（容差 ${tol}），共 ${res.solutions.length} 组解。`, 'success');
+            return;
+          }
+        }
+      }
+
+      // 均未找到时保留 k-means++ 渲染结果便于用户检查
+      recognizeBoardColorsAndPins('kmeans');
+      showToast('未找到合法解，请确认顶部下拉框的棋盘尺寸或微调金色取景框。', 'info');
     }
 
     function handleImageFile(file) {
@@ -1080,7 +1155,18 @@
 
     el.fullAutoBtn.addEventListener('click', runFullAuto);
     el.reRecognizeBtn.addEventListener('click', () => {
-      if (recognizeBoardColorsAndPins()) {
+      if (recognizeBoardColorsAndPins('kmeans')) {
+        const res = solveHamdoku(5);
+        if (!res.error) {
+          state.solutions = res.solutions;
+          state.currentSolIdx = 0;
+          renderBoard();
+          updateResultUI();
+          showToast('k-means++ 重识并求解成功！', 'success');
+          return;
+        }
+      }
+      if (recognizeBoardColorsAndPins('greedy')) {
         const res = solveHamdoku(5);
         if (!res.error) {
           state.solutions = res.solutions;
@@ -1112,7 +1198,6 @@
     });
     el.exportPngBtn.addEventListener('click', exportSolutionPng);
 
-    // 初始化
     initGrid(10);
   </script>
 </body>
