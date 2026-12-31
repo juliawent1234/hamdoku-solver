@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hamdoku / Queens 仓鼠解谜神器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top left, #FFF7E0 0%, #FDEFC8 48%, #FAF0DA 100%);
+      color: #5C4033;
+      min-height: 100vh;
+    }
+    .soft-card {
+      background: rgba(255, 252, 245, 0.94);
+      border: 2px solid #EBD5AE;
+      box-shadow: 0 8px 24px -10px rgba(138, 92, 52, 0.18);
+    }
+    .btn-primary {
+      background: linear-gradient(180deg, #F6B756 0%, #E59A34 100%);
+      color: #fff;
+      border: 1.5px solid #C97F1E;
+      box-shadow: 0 3px 0 #B87018, 0 6px 14px -6px rgba(184, 112, 24, 0.45);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.04); }
+    .btn-primary:active { transform: translateY(2px); box-shadow: 0 1px 0 #B87018; }
+    .btn-secondary {
+      background: #FFF6E6;
+      color: #6B4423;
+      border: 1.5px solid #DFBE8A;
+      box-shadow: 0 2px 0 #D5B178;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .btn-secondary:hover { background: #FFEFD1; }
+    .btn-secondary:active { transform: translateY(1px); box-shadow: 0 1px 0 #D5B178; }
+    .btn-danger {
+      background: #FFF0ED;
+      color: #B44332;
+      border: 1.5px solid #EAB5AB;
+      box-shadow: 0 2px 0 #DDA095;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .btn-danger:hover { background: #FFE2DC; }
+    .btn-danger:active { transform: translateY(1px); }
+    #cropCanvas {
+      max-width: 100%;
+      height: auto;
+      touch-action: none;
+      border-radius: 12px;
+      cursor: move;
+      display: block;
+    }
+    .board-cell {
+      aspect-ratio: 1 / 1;
+      border-radius: 20%;
+      transition: transform 0.1s ease, box-shadow 0.12s ease;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+    }
+    .board-cell:active { transform: scale(0.93); }
+    .board-cell.is-pinned {
+      box-shadow: inset 0 0 0 2.5px #B45309, 0 2px 6px rgba(0, 0, 0, 0.14);
+    }
+    .hamster-badge {
+      width: 78%;
+      height: 78%;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.94);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+      font-size: clamp(12px, 3.6vw, 24px);
+      line-height: 1;
+    }
+    .pin-dot {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      font-size: 10px;
+      line-height: 1;
+      background: #FFFBEB;
+      border: 1px solid #D97706;
+      border-radius: 9999px;
+      padding: 1px;
+    }
+  </style>
+</head>
+<body class="py-3 px-2.5 sm:py-5 sm:px-5">
+  <!-- 全局提示条 -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs pointer-events-none"></div>
+
+  <div class="max-w-2xl mx-auto space-y-3.5 sm:space-y-4">
+    <!-- 顶部标题栏 -->
+    <header class="soft-card rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">
+          🐹
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-xl font-extrabold text-[#5C4033] tracking-tight truncate">
+            Hamdoku 解谜神器
+          </h1>
+          <p class="text-[11px] sm:text-xs text-[#8A624A] truncate">
+            上传或粘贴截图，全自动识别棋盘并一键求解
+          </p>
+        </div>
+      </div>
+
+      <select id="gridSizeSelect" class="bg-[#FFF6E5] border border-[#DEC08F] rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-[#5C4033] focus:outline-none focus:ring-2 focus:ring-amber-400 shrink-0">
+        <option value="6">6×6</option>
+        <option value="7">7×7</option>
+        <option value="8">8×8</option>
+        <option value="9">9×9</option>
+        <option value="10" selected>10×10</option>
+        <option value="11">11×11</option>
+        <option value="12">12×12</option>
+      </select>
+    </header>
+
+    <!-- 上传与取景框卡片 -->
+    <section class="soft-card rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 space-y-3">
+      <label id="dropZone" for="imageInput" class="block border-2 border-dashed border-[#DFBE8A] hover:border-amber-500 bg-[#FFFBF0] rounded-2xl py-6 px-4 text-center cursor-pointer transition-colors">
+        <input id="imageInput" type="file" accept="image/*" class="hidden" />
+        <div class="text-3xl mb-1.5">🖼️</div>
+        <p class="text-sm font-bold text-[#6B4423]">点击上传截图 / 拖拽或 Ctrl+V 粘贴</p>
+        <p class="text-xs text-[#9C765C] mt-1">自动框选正方形棋盘 · 安全内圈严格取色 · 自动检测预置仓鼠</p>
+      </label>
+
+      <div id="cropWrapper" class="hidden space-y-3">
+        <div class="flex items-center justify-between text-xs text-[#7D5A44]">
+          <span>拖动金色框或四角可微调边界</span>
+          <span id="autoStatusBadge" class="px-2 py-0.5 rounded-full bg-amber-100 text-[#6B4423] font-bold">10×10</span>
+        </div>
+
+        <div class="bg-[#F6ECDC] p-1.5 sm:p-2 rounded-2xl border border-[#E6D0AC] flex justify-center">
+          <canvas id="cropCanvas"></canvas>
+        </div>
+
+        <!-- 识别参数微调 -->
+        <div class="bg-[#FFF8EB] border border-[#EED8B2] rounded-2xl p-3 space-y-2.5">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <label for="colorToleranceSlider" class="font-semibold text-[#6B4423]">🎨 颜色容差 (ΔE)</label>
+              <span id="colorToleranceVal" class="font-bold text-amber-700">精细 (8)</span>
+            </div>
+            <input id="colorToleranceSlider" type="range" min="3" max="28" value="8" step="1" class="w-full accent-amber-500 cursor-pointer" />
+          </div>
+
+          <div class="pt-2 border-t border-[#EED8B2]/70 space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <label for="pinSensitivitySlider" class="font-semibold text-[#6B4423]">🐹 仓鼠锁灵敏度</label>
+              <span id="pinSensitivityVal" class="font-bold text-amber-700">严格 (65%)</span>
+            </div>
+            <input id="pinSensitivitySlider" type="range" min="20" max="90" value="65" step="1" class="w-full accent-amber-500 cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button id="fullAutoBtn" class="btn-primary col-span-3 py-2.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-1.5">
+            <span>✨</span> 一键全自动识别并求解
+          </button>
+          <button id="reRecognizeBtn" class="btn-secondary py-2 px-2 rounded-xl font-bold text-xs">
+            🔄 按框重识
+          </button>
+          <button id="clearAllBtn" class="btn-danger py-2 px-2 rounded-xl font-bold text-xs">
+            清空棋盘
+          </button>
+          <button id="reuploadBtn" class="btn-secondary py-2 px-2 rounded-xl font-semibold text-xs">
+            换张截图
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 棋盘展示与求解 -->
+    <section class="soft-card rounded-2xl sm:rounded-3xl p-3 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-bold text-sm sm:text-base text-[#5C4033]">棋盘结果</h2>
+          <p class="text-[11px] sm:text-xs text-[#8A624A] mt-0.5" id="boardStatusText">
+            等待上传截图...
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="nextSolutionBtn" class="btn-secondary hidden py-1.5 px-3 rounded-xl text-xs font-bold">
+            下组解 ➡️
+          </button>
+          <button id="solveBtn" class="btn-primary py-2 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1">
+            <span>🧩</span> 求解
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-[#FFF9ED] border-2 border-[#EED9B5] rounded-2xl p-2 sm:p-3 overflow-x-auto">
+        <div id="boardMount" class="mx-auto w-full max-w-[480px]"></div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3 text-[11px] sm:text-xs text-[#8A624A]">
+          <span>🐹 解答</span>
+          <span>🔒 预置（点击格子可切换）</span>
+        </div>
+        <button id="exportPngBtn" class="btn-secondary py-2 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1">
+          <span>📥</span> 保存答案图
+        </button>
+      </div>
+    </section>
+
+    <!-- 坐标结果 -->
+    <section id="resultCard" class="soft-card rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 space-y-2.5 hidden">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-bold text-sm sm:text-base text-[#5C4033] flex items-center gap-1.5">
+          <span>🎯</span> <span id="resultTitle">求解结果</span>
+        </h2>
+        <span id="solutionCounter" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800"></span>
+      </div>
+      <p id="resultMessage" class="text-xs text-[#7A543E]"></p>
+      <ul id="coordList" class="grid grid-cols-2 gap-1.5 text-xs"></ul>
+    </section>
+  </div>
+
+  <canvas id="exportCanvas" class="hidden"></canvas>
+
+  <script>
+    const DEFAULT_PALETTE = [
+      '#9B82E8', '#E9C55A', '#69BA75', '#E8857A', '#7CC2E6',
+      '#EA7EC1', '#A6CB5E', '#6B86D6', '#F2A35E', '#4CBFB0',
+      '#A8A4A0', '#E8B3CC'
+    ];
+
+    const state = {
+      N: 10,
+      grid: [],
+      customColors: null,
+      pinned: new Set(),
+      solutions: [],
+      currentSolIdx: 0,
+      uploadedImage: null,
+      cropRect: { x: 0.04, y: 0.30, w: 0.92, h: 0.42 },
+      dragMode: null,
+      dragStart: null,
+      dragRectStart: null
+    };
+
+    const el = {
+      gridSizeSelect: document.getElementById('gridSizeSelect'),
+      dropZone: document.getElementById('dropZone'),
+      imageInput: document.getElementById('imageInput'),
+      cropWrapper: document.getElementById('cropWrapper'),
+      cropCanvas: document.getElementById('cropCanvas'),
+      autoStatusBadge: document.getElementById('autoStatusBadge'),
+      colorToleranceSlider: document.getElementById('colorToleranceSlider'),
+      colorToleranceVal: document.getElementById('colorToleranceVal'),
+      pinSensitivitySlider: document.getElementById('pinSensitivitySlider'),
+      pinSensitivityVal: document.getElementById('pinSensitivityVal'),
+      fullAutoBtn: document.getElementById('fullAutoBtn'),
+      reRecognizeBtn: document.getElementById('reRecognizeBtn'),
+      reuploadBtn: document.getElementById('reuploadBtn'),
+      clearAllBtn: document.getElementById('clearAllBtn'),
+      boardMount: document.getElementById('boardMount'),
+      boardStatusText: document.getElementById('boardStatusText'),
+      solveBtn: document.getElementById('solveBtn'),
+      nextSolutionBtn: document.getElementById('nextSolutionBtn'),
+      resultCard: document.getElementById('resultCard'),
+      resultTitle: document.getElementById('resultTitle'),
+      resultMessage: document.getElementById('resultMessage'),
+      solutionCounter: document.getElementById('solutionCounter'),
+      coordList: document.getElementById('coordList'),
+      exportPngBtn: document.getElementById('exportPngBtn'),
+      exportCanvas: document.getElementById('exportCanvas'),
+      toastContainer: document.getElementById('toastContainer')
+    };
+
+    // --- 提示条 ---
+    function showToast(msg, type = 'info') {
+      const div = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-[#5C4033] text-amber-50 border-[#4A3226]'
+      };
+      div.className = `pointer-events-auto px-3.5 py-2 rounded-xl border shadow-lg text-xs font-semibold ${colors[type] || colors.info}`;
+      div.textContent = msg;
+      el.toastContainer.appendChild(div);
+      setTimeout(() => div.remove(), 3200);
+    }
+
+    // --- 色彩空间转换 (RGB -> CIELAB, ΔE76) ---
+    function rgbToLab(r, g, b) {
+      let sr = r / 255, sg = g / 255, sb = b / 255;
+      sr = sr > 0.04045 ? Math.pow((sr + 0.055) / 1.055, 2.4) : sr / 12.92;
+      sg = sg > 0.04045 ? Math.pow((sg + 0.055) / 1.055, 2.4) : sg / 12.92;
+      sb = sb > 0.04045 ? Math.pow((sb + 0.055) / 1.055, 2.4) : sb / 12.92;
+
+      let x = (sr * 0.4124 + sg * 0.3576 + sb * 0.1805) / 0.95047;
+      let y = (sr * 0.2126 + sg * 0.7152 + sb * 0.0722) / 1.00000;
+      let z = (sr * 0.0193 + sg * 0.1192 + sb * 0.9505) / 1.08883;
+
+      const f = (t) => (t > 0.008856 ? Math.cbrt(t) : (7.787 * t) + (16 / 116));
+      const fx = f(x), fy = f(y), fz = f(z);
+      return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+    }
+
+    function deltaE76(lab1, lab2) {
+      const dL = lab1[0] - lab2[0];
+      const dA = lab1[1] - lab2[1];
+      const dB = lab1[2] - lab2[2];
+      return Math.sqrt(dL * dL + dA * dA + dB * dB);
+    }
+
+    function rgbToHex(r, g, b) {
+      return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+    }
+
+    function getCellColor(idx) {
+      if (idx < 0) return '#F5E9D3';
+      if (state.customColors && state.customColors[idx]) return state.customColors[idx];
+      return DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length];
+    }
+
+    function median(arr) {
+      if (!arr.length) return 0;
+      const s = [...arr].sort((a, b) => a - b);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    }
+
+    // --- 棋盘初始化与渲染 ---
+    function initGrid(n) {
+      state.N = n;
+      state.grid = Array.from({ length: n }, () => Array(n).fill(-1));
+      state.pinned.clear();
+      state.solutions = [];
+      state.currentSolIdx = 0;
+      state.customColors = null;
+      el.gridSizeSelect.value = String(n);
+      el.autoStatusBadge.textContent = `${n}×${n}`;
+      renderBoard();
+      updateResultUI();
+    }
+
+    function togglePin(r, c) {
+      const key = `${r},${c}`;
+      if (state.pinned.has(key)) {
+        state.pinned.delete(key);
+      } else {
+        state.pinned.add(key);
+      }
+      state.solutions = [];
+      state.currentSolIdx = 0;
+      renderBoard();
+      updateResultUI();
+    }
+
+    function renderBoard() {
+      const n = state.N;
+      const sol = state.solutions.length ? state.solutions[state.currentSolIdx] : null;
+      const wrap = document.createElement('div');
+      wrap.className = 'grid gap-[3px] sm:gap-[4px] items-center';
+      wrap.style.gridTemplateColumns = `20px repeat(${n}, minmax(0, 1fr))`;
+
+      // 顶部列号
+      wrap.appendChild(document.createElement('div'));
+      for (let c = 0; c < n; c++) {
+        const lbl = document.createElement('div');
+        lbl.className = 'text-center text-[10px] sm:text-xs font-bold text-[#9C765C]';
+        lbl.textContent = c + 1;
+        wrap.appendChild(lbl);
+      }
+
+      // 行与格子
+      for (let r = 0; r < n; r++) {
+        const rLbl = document.createElement('div');
+        rLbl.className = 'text-center text-[10px] sm:text-xs font-bold text-[#9C765C]';
+        rLbl.textContent = r + 1;
+        wrap.appendChild(rLbl);
+
+        for (let c = 0; c < n; c++) {
+          const colorIdx = state.grid[r][c];
+          const isPinned = state.pinned.has(`${r},${c}`);
+          const hasHamster = sol && sol[r] === c;
+          const cell = document.createElement('div');
+          cell.className = `board-cell ${isPinned ? 'is-pinned' : ''}`;
+          cell.style.backgroundColor = getCellColor(colorIdx);
+          cell.title = `第 ${r + 1} 行 第 ${c + 1} 列（点击切换预置仓鼠）`;
+
+          if (hasHamster || isPinned) {
+            const badge = document.createElement('div');
+            badge.className = 'hamster-badge';
+            badge.textContent = '🐹';
+            cell.appendChild(badge);
+            if (isPinned) {
+              const lock = document.createElement('span');
+              lock.className = 'pin-dot';
+              lock.textContent = '🔒';
+              cell.appendChild(lock);
+            }
+          } else if (sol && colorIdx >= 0) {
+            const cross = document.createElement('span');
+            cross.className = 'text-[#4A3226]/35 font-bold text-[10px] sm:text-xs select-none';
+            cross.textContent = '×';
+            cell.appendChild(cross);
+          }
+
+          cell.addEventListener('click', () => togglePin(r, c));
+          wrap.appendChild(cell);
+        }
+      }
+
+      el.boardMount.innerHTML = '';
+      el.boardMount.appendChild(wrap);
+
+      const filledCount = state.grid.flat().filter((v) => v >= 0).length;
+      el.boardStatusText.textContent = filledCount === 0
+        ? '等待上传截图...'
+        : `${n}×${n} 棋盘 · 已识别 ${filledCount} 格 · 预置锁定 ${state.pinned.size} 只`;
+    }
+
+    function updateResultUI() {
+      if (!state.solutions.length) {
+        el.resultCard.classList.add('hidden');
+        el.nextSolutionBtn.classList.add('hidden');
+        return;
+      }
+      const sol = state.solutions[state.currentSolIdx];
+      el.resultCard.classList.remove('hidden');
+      el.solutionCounter.textContent = `解 ${state.currentSolIdx + 1} / ${state.solutions.length}`;
+      el.resultMessage.textContent = '每行、每列、每种颜色各 1 只仓鼠，且任意两只不相邻（含斜角）。';
+      el.nextSolutionBtn.classList.toggle('hidden', state.solutions.length <= 1);
+
+      el.coordList.innerHTML = '';
+      for (let r = 0; r < state.N; r++) {
+        const c = sol[r];
+        const li = document.createElement('li');
+        li.className = 'flex items-center gap-2 bg-[#FFF8EB] border border-[#EED8B2] rounded-xl px-2.5 py-1.5 font-semibold text-[#5C4033]';
+        const dot = document.createElement('span');
+        dot.className = 'w-3.5 h-3.5 rounded-md border border-black/15 shrink-0';
+        dot.style.backgroundColor = getCellColor(state.grid[r][c]);
+        li.appendChild(dot);
+        const txt = document.createElement('span');
+        txt.textContent = `第 ${r + 1} 行 第 ${c + 1} 列`;
+        li.appendChild(txt);
+        el.coordList.appendChild(li);
+      }
+    }
+
+    // --- 取景框绘制与拖拽 ---
+    function drawCropCanvas() {
+      const img = state.uploadedImage;
+      if (!img) return;
+      const maxW = Math.min(460, el.cropWrapper.clientWidth - 20 || 420);
+      const scale = maxW / img.width;
+      const cw = Math.round(img.width * scale);
+      const ch = Math.round(img.height * scale);
+      el.cropCanvas.width = cw;
+      el.cropCanvas.height = ch;
+
+      const ctx = el.cropCanvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, cw, ch);
+
+      const rx = state.cropRect.x * cw;
+      const ry = state.cropRect.y * ch;
+      const rw = state.cropRect.w * cw;
+      const rh = state.cropRect.h * ch;
+
+      // 遮罩
+      ctx.fillStyle = 'rgba(40, 24, 12, 0.42)';
+      ctx.fillRect(0, 0, cw, ry);
+      ctx.fillRect(0, ry + rh, cw, ch - (ry + rh));
+      ctx.fillRect(0, ry, rx, rh);
+      ctx.fillRect(rx + rw, ry, cw - (rx + rw), rh);
+
+      // 网格辅助线
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < state.N; i++) {
+        const x = rx + (rw * i) / state.N;
+        const y = ry + (rh * i) / state.N;
+        ctx.beginPath(); ctx.moveTo(x, ry); ctx.lineTo(x, ry + rh); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx + rw, y); ctx.stroke();
+      }
+
+      // 金色外框
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      // 四角手柄
+      const hs = 9;
+      ctx.fillStyle = '#F59E0B';
+      [[rx, ry], [rx + rw, ry], [rx, ry + rh], [rx + rw, ry + rh]].forEach(([hx, hy]) => {
+        ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+      });
+    }
+
+    function getCanvasNormPos(e) {
+      const rect = el.cropCanvas.getBoundingClientRect();
+      const pt = e.touches ? e.touches[0] : e;
+      return {
+        x: Math.max(0, Math.min(1, (pt.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (pt.clientY - rect.top) / rect.height))
+      };
+    }
+
+    function onPointerDown(e) {
+      if (!state.uploadedImage) return;
+      const p = getCanvasNormPos(e);
+      const r = state.cropRect;
+      const tol = 0.045;
+      const near = (ax, ay) => Math.abs(p.x - ax) < tol && Math.abs(p.y - ay) < tol;
+
+      if (near(r.x, r.y)) state.dragMode = 'nw';
+      else if (near(r.x + r.w, r.y)) state.dragMode = 'ne';
+      else if (near(r.x, r.y + r.h)) state.dragMode = 'sw';
+      else if (near(r.x + r.w, r.y + r.h)) state.dragMode = 'se';
+      else if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) state.dragMode = 'move';
+      else state.dragMode = null;
+
+      if (state.dragMode) {
+        e.preventDefault();
+        state.dragStart = p;
+        state.dragRectStart = { ...r };
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!state.dragMode) return;
+      e.preventDefault();
+      const p = getCanvasNormPos(e);
+      const s = state.dragRectStart;
+      const dx = p.x - state.dragStart.x;
+      const dy = p.y - state.dragStart.y;
+      const r = { ...s };
+
+      if (state.dragMode === 'move') {
+        r.x = Math.max(0, Math.min(1 - s.w, s.x + dx));
+        r.y = Math.max(0, Math.min(1 - s.h, s.y + dy));
+      } else {
+        if (state.dragMode.includes('w')) {
+          const nx = Math.max(0, Math.min(s.x + s.w - 0.12, s.x + dx));
+          r.w = s.x + s.w - nx;
+          r.x = nx;
+        }
+        if (state.dragMode.includes('e')) {
+          r.w = Math.max(0.12, Math.min(1 - s.x, s.w + dx));
+        }
+        if (state.dragMode.includes('n')) {
+          const ny = Math.max(0, Math.min(s.y + s.h - 0.12, s.y + dy));
+          r.h = s.y + s.h - ny;
+          r.y = ny;
+        }
+        if (state.dragMode.includes('s')) {
+          r.h = Math.max(0.12, Math.min(1 - s.y, s.h + dy));
+        }
+      }
+      state.cropRect = r;
+      drawCropCanvas();
+    }
+
+    function onPointerUp() {
+      state.dragMode = null;
+    }
+
+    el.cropCanvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+    el.cropCanvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    // --- 核心 1：自动定位正方形棋盘外框 ---
+    function autoDetectCropBounds() {
+      const img = state.uploadedImage;
+      if (!img) return;
+      const w = 320;
+      const h = Math.round((img.height / img.width) * w);
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+
+      // 寻找棋盘的白色圆角底板行（每行大量近白像素或高彩格像素）
+      const yStart = Math.floor(h * 0.22);
+      const yEnd = Math.floor(h * 0.82);
+      const rowScore = new Float32Array(h);
+
+      for (let y = yStart; y < yEnd; y++) {
+        let boardPixels = 0;
+        for (let x = Math.floor(w * 0.03); x < Math.floor(w * 0.97); x++) {
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          const sat = max - min;
+          const isWhite = r > 246 && g > 246 && b > 246;
+          if (sat > 38 || isWhite) boardPixels++;
+        }
+        rowScore[y] = boardPixels / (w * 0.94);
+      }
+
+      // 找最长连续高分行（棋盘主体）
+      let bestLen = 0, bestS = yStart, bestE = Math.floor(h * 0.72);
+      let curS = -1;
+      for (let y = yStart; y < yEnd; y++) {
+        if (rowScore[y] > 0.72) {
+          if (curS === -1) curS = y;
+        } else if (curS !== -1) {
+          if (y - curS > bestLen) { bestLen = y - curS; bestS = curS; bestE = y - 1; }
+          curS = -1;
+        }
+      }
+      if (curS !== -1 && yEnd - curS > bestLen) { bestS = curS; bestE = yEnd - 1; }
+
+      // 在该垂直范围内找左右边界
+      let left = Math.floor(w * 0.03), right = Math.floor(w * 0.97);
+      const colScore = new Float32Array(w);
+      for (let x = 0; x < w; x++) {
+        let cnt = 0;
+        for (let y = bestS; y <= bestE; y++) {
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          if (sat > 38) cnt++;
+        }
+        colScore[x] = cnt / Math.max(1, bestE - bestS + 1);
+      }
+      for (let x = 0; x < w; x++) { if (colScore[x] > 0.55) { left = x; break; } }
+      for (let x = w - 1; x >= 0; x--) { if (colScore[x] > 0.55) { right = x; break; } }
+
+      // 微调上下边界使其剔除白边外框，贴紧色块
+      let top = bestS, bottom = bestE;
+      for (let y = bestS; y <= bestE; y++) {
+        let satCnt = 0;
+        for (let x = left; x <= right; x++) {
+          const i = (y * w + x) * 4;
+          if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 30) satCnt++;
+        }
+        if (satCnt / Math.max(1, right - left + 1) > 0.55) { top = y; break; }
+      }
+      for (let y = bestE; y >= bestS; y--) {
+        let satCnt = 0;
+        for (let x = left; x <= right; x++) {
+          const i = (y * w + x) * 4;
+          if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 30) satCnt++;
+        }
+        if (satCnt / Math.max(1, right - left + 1) > 0.55) { bottom = y; break; }
+      }
+
+      // 强制对齐为正方形中心（Hamdoku 棋盘总是正方形）
+      const boxW = Math.max(40, right - left + 1);
+      const boxH = Math.max(40, bottom - top + 1);
+      const side = Math.min(boxW, boxH);
+      const cx = (left + right) / 2;
+      const cy = (top + bottom) / 2;
+
+      state.cropRect = {
+        x: Math.max(0, (cx - side / 2) / w),
+        y: Math.max(0, (cy - side / 2) / h),
+        w: Math.min(1, side / w),
+        h: Math.min(1, side / h)
+      };
+    }
+
+    // --- 核心 2：根据白色网格缝隙波峰推算 N×N ---
+    function autoDetectGridSize() {
+      const img = state.uploadedImage;
+      if (!img) return state.N;
+      const rx = img.width * state.cropRect.x;
+      const ry = img.height * state.cropRect.y;
+      const rw = img.width * state.cropRect.w;
+      const rh = img.height * state.cropRect.h;
+
+      const size = 360;
+      const off = document.createElement('canvas');
+      off.width = size; off.height = size;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(img, rx, ry, rw, rh, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+
+      // 计算每列与每行的白缝占比
+      const whiteX = new Float32Array(size);
+      const whiteY = new Float32Array(size);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const i = (y * size + x) * 4;
+          if (data[i] > 238 && data[i + 1] > 236 && data[i + 2] > 232) {
+            whiteX[x]++; whiteY[y]++;
+          }
+        }
+      }
+
+      const countGaps = (arr) => {
+        let inGap = false, gaps = 0;
+        const thr = size * 0.55;
+        for (let i = Math.floor(size * 0.04); i < Math.floor(size * 0.96); i++) {
+          if (arr[i] > thr) {
+            if (!inGap) { gaps++; inGap = true; }
+          } else {
+            inGap = false;
+          }
+        }
+        return gaps + 1;
+      };
+
+      const estX = countGaps(whiteX);
+      const estY = countGaps(whiteY);
+      const candidates = [estX, estY].filter((v) => v >= 6 && v <= 12);
+      if (candidates.length === 2 && candidates[0] === candidates[1]) return candidates[0];
+      if (candidates.length) return Math.round(candidates.reduce((a, b) => a + b, 0) / candidates.length);
+      return 10;
+    }
+
+    // --- 核心 3：严格检测预置仓鼠（防误检） ---
+    function detectHamsterInCell(ctx, x0, y0, cw, ch, bgRgb, sensitivity) {
+      const data = ctx.getImageData(Math.floor(x0), Math.floor(y0), Math.max(4, Math.floor(cw)), Math.max(4, Math.floor(ch))).data;
+      const w = Math.max(4, Math.floor(cw));
+      const h = Math.max(4, Math.floor(ch));
+      let brownOutline = 0, warmFace = 0, total = 0;
+
+      for (let y = Math.floor(h * 0.22); y < Math.floor(h * 0.80); y++) {
+        for (let x = Math.floor(w * 0.22); x < Math.floor(w * 0.78); x++) {
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          total++;
+          // 深棕色描边
+          if (r < 145 && g < 110 && b < 95 && r >= g && g >= b - 10) brownOutline++;
+          // 暖肉色脸颊
+          if (r > 215 && g > 175 && g < 225 && b > 140 && b < 205 && r - b > 32) warmFace++;
+        }
+      }
+      if (!total) return false;
+      const outlineRatio = brownOutline / total;
+      const faceRatio = warmFace / total;
+      // 灵敏度越高，阈值越低；默认严格 (65%) 绝不误锁空格
+      const factor = (100 - sensitivity) / 35;
+      return outlineRatio > 0.035 * factor && faceRatio > 0.12 * factor;
+    }
+
+    // --- 核心 4：安全内圈纯色采样 + CIELAB 严格聚类 ---
+    function recognizeBoardColorsAndPins() {
+      const img = state.uploadedImage;
+      if (!img) { showToast('请先上传截图。', 'error'); return false; }
+
+      const n = state.N;
+      const rx = img.width * state.cropRect.x;
+      const ry = img.height * state.cropRect.y;
+      const rw = img.width * state.cropRect.w;
+      const rh = img.height * state.cropRect.h;
+
+      const size = 500;
+      const off = document.createElement('canvas');
+      off.width = size; off.height = size;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(img, rx, ry, rw, rh, 0, 0, size, size);
+
+      const cw = size / n;
+      const ch = size / n;
+      const tol = parseInt(el.colorToleranceSlider.value, 10) || 8;
+      const pinSens = parseInt(el.pinSensitivitySlider.value, 10) || 65;
+
+      // 安全内圈采样点：严格避开白缝 (0~0.18, 0.82~1.0) 与中心仓鼠 (0.35~0.65)
+      const safePoints = [
+        [0.24, 0.24], [0.50, 0.21], [0.76, 0.24],
+        [0.21, 0.50], [0.79, 0.50],
+        [0.24, 0.76], [0.50, 0.79], [0.76, 0.76],
+        [0.32, 0.24], [0.68, 0.24], [0.32, 0.76], [0.68, 0.76]
+      ];
+
+      const samples = [];
+      state.pinned.clear();
+
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const x0 = c * cw;
+          const y0 = r * ch;
+          const rs = [], gs = [], bs = [];
+
+          for (const [px, py] of safePoints) {
+            const p = ctx.getImageData(Math.floor(x0 + cw * px), Math.floor(y0 + ch * py), 1, 1).data;
+            const lum = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+            // 过滤掉接近纯白的网格缝隙反光像素
+            if (lum < 240) {
+              rs.push(p[0]); gs.push(p[1]); bs.push(p[2]);
+            }
+          }
+
+          const rgb = rs.length ? [median(rs), median(gs), median(bs)] : [220, 220, 220];
+          const lab = rgbToLab(rgb[0], rgb[1], rgb[2]);
+          samples.push({ r, c, rgb, lab });
+
+          if (detectHamsterInCell(ctx, x0, y0, cw, ch, rgb, pinSens)) {
+            state.pinned.add(`${r},${c}`);
+          }
+        }
+      }
+
+      // 严格 ΔE 聚类
+      const clusters = [];
+      for (const s of samples) {
+        let bestIdx = -1, bestD = Infinity;
+        for (let i = 0; i < clusters.length; i++) {
+          const d = deltaE76(s.lab, clusters[i].lab);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        if (bestIdx !== -1 && bestD <= tol) {
+          const cl = clusters[bestIdx];
+          cl.members.push(s);
+          const m = cl.members.length;
+          cl.rgb = [
+            cl.rgb[0] + (s.rgb[0] - cl.rgb[0]) / m,
+            cl.rgb[1] + (s.rgb[1] - cl.rgb[1]) / m,
+            cl.rgb[2] + (s.rgb[2] - cl.rgb[2]) / m
+          ];
+          cl.lab = rgbToLab(cl.rgb[0], cl.rgb[1], cl.rgb[2]);
+        } else {
+          clusters.push({ rgb: [...s.rgb], lab: [...s.lab], members: [s] });
+        }
+      }
+
+      // 若聚类数多于 N，按 ΔE 从小到大合并最接近的两簇
+      while (clusters.length > n) {
+        let bi = 0, bj = 1, bd = Infinity;
+        for (let i = 0; i < clusters.length; i++) {
+          for (let j = i + 1; j < clusters.length; j++) {
+            const d = deltaE76(clusters[i].lab, clusters[j].lab);
+            if (d < bd) { bd = d; bi = i; bj = j; }
+          }
+        }
+        const a = clusters[bi], b = clusters[bj];
+        const total = a.members.length + b.members.length;
+        a.rgb = [
+          (a.rgb[0] * a.members.length + b.rgb[0] * b.members.length) / total,
+          (a.rgb[1] * a.members.length + b.rgb[1] * b.members.length) / total,
+          (a.rgb[2] * a.members.length + b.rgb[2] * b.members.length) / total
+        ];
+        a.lab = rgbToLab(a.rgb[0], a.rgb[1], a.rgb[2]);
+        a.members.push(...b.members);
+        clusters.splice(bj, 1);
+      }
+
+      // 填充棋盘
+      state.customColors = clusters.map((cl) => rgbToHex(cl.rgb[0], cl.rgb[1], cl.rgb[2]));
+      state.grid = Array.from({ length: n }, () => Array(n).fill(-1));
+      clusters.forEach((cl, idx) => {
+        cl.members.forEach((s) => { state.grid[s.r][s.c] = idx; });
+      });
+
+      state.solutions = [];
+      state.currentSolIdx = 0;
+      renderBoard();
+      updateResultUI();
+      return true;
+    }
+
+    // --- 核心 5：带剪枝回溯求解器 ---
+    function solveHamdoku(maxSolutions = 5) {
+      const n = state.N;
+      const usedColors = new Set();
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (state.grid[r][c] < 0) return { error: '棋盘存在未识别的格子。' };
+          usedColors.add(state.grid[r][c]);
+        }
+      }
+      if (usedColors.size !== n) {
+        return { error: `当前识别出 ${usedColors.size} 种颜色（需要 ${n} 种），请微调颜色容差滑块后重识。` };
+      }
+
+      const fixedCol = Array(n).fill(-1);
+      const colUsed = Array(n).fill(false);
+      const colorUsed = Array(n).fill(false);
+
+      for (const key of state.pinned) {
+        const [r, c] = key.split(',').map(Number);
+        const color = state.grid[r][c];
+        if (fixedCol[r] !== -1 || colUsed[c] || colorUsed[color]) {
+          return { error: '预置仓鼠之间存在同行/同列/同色冲突，请检查锁定格子。' };
+        }
+        fixedCol[r] = c;
+        colUsed[c] = true;
+        colorUsed[color] = true;
+      }
+
+      const sol = [...fixedCol];
+      const solutions = [];
+
+      const isSafe = (r, c) => {
+        for (let pr = 0; pr < n; pr++) {
+          if (pr === r || sol[pr] === -1) continue;
+          if (Math.abs(pr - r) <= 1 && Math.abs(sol[pr] - c) <= 1) return false;
+        }
+        return true;
+      };
+
+      function backtrack(r) {
+        if (solutions.length >= maxSolutions) return;
+        if (r === n) { solutions.push([...sol]); return; }
+        if (fixedCol[r] !== -1) {
+          if (isSafe(r, fixedCol[r])) backtrack(r + 1);
+          return;
+        }
+        for (let c = 0; c < n; c++) {
+          if (colUsed[c]) continue;
+          const color = state.grid[r][c];
+          if (colorUsed[color]) continue;
+          if (!isSafe(r, c)) continue;
+          sol[r] = c;
+          colUsed[c] = true;
+          colorUsed[color] = true;
+          backtrack(r + 1);
+          sol[r] = -1;
+          colUsed[c] = false;
+          colorUsed[color] = false;
+        }
+      }
+
+      backtrack(0);
+      if (!solutions.length) {
+        return { error: '未找到合法解，可能是个别格子颜色有偏差，可微调容差滑块后重识。' };
+      }
+      return { solutions };
+    }
+
+    // --- 导出答案 PNG ---
+    function exportSolutionPng() {
+      const n = state.N;
+      const cell = 64, gap = 6, pad = 46;
+      const size = pad * 2 + n * cell + (n - 1) * gap;
+      const canvas = el.exportCanvas;
+      canvas.width = size;
+      canvas.height = size + 30;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#FFF9ED';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#5C4033';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Hamdoku 解答（${n}×${n}）`, canvas.width / 2, 34);
+
+      const sol = state.solutions.length ? state.solutions[state.currentSolIdx] : null;
+      const startY = 66;
+
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = '#9C765C';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText(i + 1, pad + i * (cell + gap) + cell / 2, startY - 12);
+        ctx.fillText(i + 1, pad - 20, startY + i * (cell + gap) + cell / 2 + 6);
+      }
+
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const x = pad + c * (cell + gap);
+          const y = startY + r * (cell + gap);
+          ctx.fillStyle = getCellColor(state.grid[r][c]);
+          ctx.beginPath();
+          ctx.roundRect(x, y, cell, cell, 12);
+          ctx.fill();
+
+          if (sol && sol[r] === c) {
+            ctx.fillStyle = 'rgba(255,255,255,0.95)';
+            ctx.beginPath();
+            ctx.arc(x + cell / 2, y + cell / 2, cell * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = '32px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🐹', x + cell / 2, y + cell / 2 + 2);
+            ctx.textBaseline = 'alphabetic';
+          } else if (sol) {
+            ctx.fillStyle = 'rgba(74, 50, 38, 0.32)';
+            ctx.font = 'bold 24px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('×', x + cell / 2, y + cell / 2 + 1);
+            ctx.textBaseline = 'alphabetic';
+          }
+        }
+      }
+
+      const link = document.createElement('a');
+      link.download = `hamdoku_${n}x${n}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('已保存答案图片！', 'success');
+    }
+
+    // --- 全自动流程 ---
+    function runFullAuto() {
+      if (!state.uploadedImage) return;
+      autoDetectCropBounds();
+      const detectedN = autoDetectGridSize();
+      state.N = detectedN;
+      el.gridSizeSelect.value = String(detectedN);
+      el.autoStatusBadge.textContent = `${detectedN}×${detectedN}`;
+      drawCropCanvas();
+
+      if (recognizeBoardColorsAndPins()) {
+        const res = solveHamdoku(5);
+        if (res.error) {
+          showToast(res.error, 'info');
+        } else {
+          state.solutions = res.solutions;
+          state.currentSolIdx = 0;
+          renderBoard();
+          updateResultUI();
+          showToast(`全自动求解成功！${detectedN}×${detectedN}，共 ${res.solutions.length} 组解。`, 'success');
+        }
+      }
+    }
+
+    function handleImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('请上传有效的图片文件。', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          state.uploadedImage = img;
+          el.dropZone.classList.add('hidden');
+          el.cropWrapper.classList.remove('hidden');
+          setTimeout(runFullAuto, 60);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // --- 事件绑定 ---
+    el.gridSizeSelect.addEventListener('change', (e) => {
+      initGrid(parseInt(e.target.value, 10));
+      if (state.uploadedImage) drawCropCanvas();
+    });
+
+    el.imageInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) handleImageFile(e.target.files[0]);
+    });
+
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((evt) => {
+      el.dropZone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); });
+    });
+    el.dropZone.addEventListener('drop', (e) => {
+      if (e.dataTransfer?.files?.[0]) handleImageFile(e.dataTransfer.files[0]);
+    });
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) { handleImageFile(f); break; }
+        }
+      }
+    });
+
+    el.colorToleranceSlider.addEventListener('input', (e) => {
+      const v = parseInt(e.target.value, 10);
+      el.colorToleranceVal.textContent = `${v <= 10 ? '精细' : v >= 18 ? '宽松' : '适中'} (${v})`;
+    });
+
+    el.pinSensitivitySlider.addEventListener('input', (e) => {
+      const v = parseInt(e.target.value, 10);
+      el.pinSensitivityVal.textContent = `${v < 45 ? '宽松' : v > 60 ? '严格' : '适中'} (${v}%)`;
+    });
+
+    el.fullAutoBtn.addEventListener('click', runFullAuto);
+    el.reRecognizeBtn.addEventListener('click', () => {
+      if (recognizeBoardColorsAndPins()) {
+        const res = solveHamdoku(5);
+        if (!res.error) {
+          state.solutions = res.solutions;
+          state.currentSolIdx = 0;
+          renderBoard();
+          updateResultUI();
+          showToast('重识并求解成功！', 'success');
+        } else {
+          showToast(res.error, 'info');
+        }
+      }
+    });
+    el.reuploadBtn.addEventListener('click', () => { el.imageInput.value = ''; el.imageInput.click(); });
+    el.clearAllBtn.addEventListener('click', () => { initGrid(state.N); showToast('已清空棋盘。', 'info'); });
+    el.solveBtn.addEventListener('click', () => {
+      const res = solveHamdoku(5);
+      if (res.error) { showToast(res.error, 'error'); return; }
+      state.solutions = res.solutions;
+      state.currentSolIdx = 0;
+      renderBoard();
+      updateResultUI();
+      showToast(`求解成功！共 ${res.solutions.length} 组解。`, 'success');
+    });
+    el.nextSolutionBtn.addEventListener('click', () => {
+      if (state.solutions.length <= 1) return;
+      state.currentSolIdx = (state.currentSolIdx + 1) % state.solutions.length;
+      renderBoard();
+      updateResultUI();
+    });
+    el.exportPngBtn.addEventListener('click', exportSolutionPng);
+
+    // 初始化
+    initGrid(10);
+  </script>
+</body>
+</html>
